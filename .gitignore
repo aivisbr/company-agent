@@ -1,0 +1,6 @@
+.venv/
+.env
+*.env
+__pycache__/
+reports/
+agent_log.jsonl
