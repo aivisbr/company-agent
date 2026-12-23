@@ -1,14 +1,16 @@
-# Running company_agent.py in Docker
+# Running the company agent in Docker
 
-The image runs `company_agent.py` (Claude Agent SDK) in a Linux container.
+The image runs the company agent in a Linux container, either as a web app
+(`server.py`: FastAPI + AG-UI, the default) or as the terminal chat (`company_agent.py`).
 The `claude-agent-sdk` package already includes the Claude Code CLI, so the image
-needs only Python and `pip install claude-agent-sdk`. The Dockerfile makes the
+needs only Python and `pip install -r requirements.txt`. The Dockerfile makes the
 bundled CLI available as the `claude` command.
 
 Files:
 
 - `Dockerfile` – the image
-- `requirements.txt` – pins `claude-agent-sdk==0.2.200`
+- `requirements.txt` – pins `ag-ui-claude-sdk==0.3.1`, which pulls in
+  `claude-agent-sdk`, FastAPI and uvicorn
 - `.dockerignore` – keeps `.venv`, `*.env` files and this guide out of the image
 
 ## Can I use my Claude subscription inside Docker?
@@ -39,11 +41,24 @@ with the script's `You:` chat loop.
    docker run -it --rm company-agent claude setup-token
    ```
 
-4. **Run the agent:**
+4. **Run the web app (default):**
 
    ```cmd
    set CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-...your-token...
-   docker run -it --rm -e CLAUDE_CODE_OAUTH_TOKEN company-agent
+   docker run -it --rm -p 127.0.0.1:8000:8000 -e CLAUDE_CODE_OAUTH_TOKEN company-agent
+   ```
+
+   Open <http://localhost:8000> in your browser. Quick check: <http://localhost:8000/agent/health>.
+   Stop the server with `Ctrl+C`.
+
+   `-p 127.0.0.1:8000:8000` makes the app reachable only from your own computer. The
+   agent runs on your Claude login, so don't publish it as plain `-p 8000:8000`, which
+   would make it reachable from your network too.
+
+5. **Or run the terminal chat:**
+
+   ```cmd
+   docker run -it --rm -e CLAUDE_CODE_OAUTH_TOKEN company-agent python company_agent.py
    ```
 
    To see every tool call:
@@ -52,11 +67,13 @@ with the script's `You:` chat loop.
    docker run -it --rm -e CLAUDE_CODE_OAUTH_TOKEN company-agent python company_agent.py --tools
    ```
 
-   To use less of your plan's usage, add `-e AGENT_MODEL=haiku`:
+To use less of your plan's usage, add `-e AGENT_MODEL=haiku` to either command, for example:
 
-   ```cmd
-   docker run -it --rm -e CLAUDE_CODE_OAUTH_TOKEN -e AGENT_MODEL=haiku company-agent
-   ```
+```cmd
+docker run -it --rm -p 127.0.0.1:8000:8000 -e CLAUDE_CODE_OAUTH_TOKEN -e AGENT_MODEL=haiku company-agent
+```
+
+The web app reads `AGENT_MODEL` once, at startup.
 
 ### Keeping the token in a file
 
@@ -69,7 +86,7 @@ CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-...your-token...
 Then run:
 
 ```cmd
-docker run -it --rm --env-file agent.env company-agent
+docker run -it --rm -p 127.0.0.1:8000:8000 --env-file agent.env company-agent
 ```
 
 `.dockerignore` keeps `*.env` files out of the image. Don't commit this file to git.

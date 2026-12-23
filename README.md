@@ -55,8 +55,10 @@ Safety settings in `build_options()`:
 
 | File | Purpose |
 |---|---|
-| `company_agent.py` | The agent: tools, system prompt, options and chat loop |
-| `requirements.txt` | Pinned Python dependencies (`pip freeze`) |
+| `company_agent.py` | The agent: tools, system prompt, options and terminal chat loop |
+| `server.py` | FastAPI web server: serves the frontend at `/` and the agent at `POST /agent` (AG-UI events) |
+| `static/index.html` | Browser chat frontend |
+| `requirements.txt` | Python dependencies (`ag-ui-claude-sdk`, which pulls in `claude-agent-sdk`, FastAPI and uvicorn) |
 | `Dockerfile` | Container image for running the agent |
 | `.dockerignore` | Keeps `.venv`, `*.env` files and docs out of the image |
 | `DOCKER.md` | Step-by-step guide for running the agent in Docker |
@@ -104,8 +106,11 @@ isolated environment, run the agent in Docker. Quick start:
 docker build -t company-agent .
 docker run -it --rm company-agent claude setup-token
 set CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-...your-token...
-docker run -it --rm -e CLAUDE_CODE_OAUTH_TOKEN company-agent
+docker run -it --rm -p 127.0.0.1:8000:8000 -e CLAUDE_CODE_OAUTH_TOKEN company-agent
 ```
+
+Then open <http://localhost:8000>. For the terminal chat instead, add
+`python company_agent.py` at the end of the last command.
 
 See [DOCKER.md](DOCKER.md) for the full guide.
 
