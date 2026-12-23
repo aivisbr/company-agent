@@ -18,6 +18,19 @@
   .user { background: var(--accent); color: #fff; margin-left: 20%; }
   .agent { border: 1px solid var(--line); margin-right: 10%; }
   .error { border: 1px solid #dc2626; }
+  /* finished answers rendered as Markdown: normal HTML spacing instead of pre-wrap */
+  .agent.md { white-space: normal; }
+  .agent.md > :first-child { margin-top: 0; }
+  .agent.md > :last-child { margin-bottom: 0; }
+  .agent.md p, .agent.md ul, .agent.md ol, .agent.md table, .agent.md pre { margin: 0 0 10px; }
+  .agent.md ul, .agent.md ol { padding-left: 22px; }
+  .agent.md h1, .agent.md h2, .agent.md h3, .agent.md h4 { font-size: 16px; margin: 14px 0 6px; }
+  .agent.md table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
+  .agent.md th, .agent.md td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+  .agent.md code { font: 14px ui-monospace, monospace; background: #8882; padding: 1px 4px; border-radius: 4px; }
+  .agent.md pre { overflow-x: auto; background: #8881; padding: 8px 10px; border-radius: 8px; }
+  .agent.md pre code { background: none; padding: 0; }
+  .agent.md a { color: var(--accent); }
   .tool { font: 13px ui-monospace, monospace; opacity: .75; margin: 0 0 8px;
           overflow-wrap: anywhere; }
   form { border-top: 1px solid var(--line); }
@@ -33,9 +46,13 @@
 <main id="chat" aria-live="polite"></main>
 <form id="form">
   <input id="text" aria-label="Your question" autocomplete="off" autofocus
-         placeholder="Who owns Tech Education Foundation?">
+         placeholder="Who owns <company name>?">
   <button id="send">Send</button>
 </form>
+
+<!-- Markdown renderer + HTML sanitizer, pinned versions -->
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -55,6 +72,22 @@ function add(cls, text) {            // textContent, never innerHTML: safe again
   div.scrollIntoView({ block: "end" });
   return div;
 }
+
+// Finished answer: Markdown -> HTML (marked) -> cleaned (DOMPurify) -> page.
+// Never insert marked's output without DOMPurify: the answer can contain HTML.
+// If a CDN script did not load, the bubble simply stays plain text.
+function renderMarkdown(div, markdown) {
+  if (!window.marked || !window.DOMPurify) return;
+  div.innerHTML = DOMPurify.sanitize(marked.parse(markdown, { gfm: true, breaks: true }));
+  div.classList.add("md");
+  div.scrollIntoView({ block: "end" });
+}
+
+const LABELS = {
+  mcp__company__search_companies: "Searching the company register",
+  mcp__company__get_company_owners: "Looking up the owners",
+  mcp__company__get_latest_financials: "Reading the annual reports",
+};
 
 // 1. Send the question to the agent and read the answer while it streams in
 async function ask(question) {
@@ -90,15 +123,18 @@ function handle(event, view) {
     case "TEXT_MESSAGE_START":
       view.texts[event.messageId] = add("agent", "");
       break;
-    case "TEXT_MESSAGE_CONTENT":
+    case "TEXT_MESSAGE_CONTENT":           // still streaming: plain text only
       view.texts[event.messageId].textContent += event.delta;
       break;
-    case "TEXT_MESSAGE_END":
-      messages.push({ id: event.messageId, role: "assistant",
-                      content: view.texts[event.messageId].textContent });
+    case "TEXT_MESSAGE_END": {
+      const div = view.texts[event.messageId];
+      const markdown = div.textContent;    // read the raw text BEFORE rendering replaces it
+      messages.push({ id: event.messageId, role: "assistant", content: markdown });
+      renderMarkdown(div, markdown);
       break;
+    }
     case "TOOL_CALL_START":
-      view.tools[event.toolCallId] = add("tool", `🔧 ${event.toolCallName} `);
+      view.tools[event.toolCallId] = add("tool", `🔧 ${LABELS[event.toolCallName] ?? event.toolCallName} `);
       break;
     case "TOOL_CALL_ARGS":
       view.tools[event.toolCallId].textContent += event.delta;
